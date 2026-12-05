@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>街を歩く・壊す / タウンサバイバー</title>
+<meta name="description" content="実在の街を再現して歩き回り、ジェット機で壊せるゲームと、その街で敵の群れを切り抜けて実家へ帰るサバイバーゲーム。自作の物理エンジンがブラウザの中で動きます。">
+<style>
+  :root { --bg: #0e1116; --panel: #171c25; --line: #283142; --text: #e8ecf2; --dim: #9aa6b8; --accent: #6aa8ff; --warm: #ffb45e; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.7;
+    font-family: "Yu Gothic UI", "Hiragino Sans", "Noto Sans JP", Meiryo, sans-serif; }
+  main { max-width: 920px; margin: 0 auto; padding: 40px 16px 56px; }
+  h1 { font-size: 28px; margin: 0 0 6px; }
+  .lead { color: var(--dim); margin: 0 0 28px; }
+  .games { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
+  section.game { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px; }
+  section.game h2 { font-size: 20px; margin: 0 0 6px; }
+  section.game p { margin: 0 0 14px; color: var(--dim); font-size: 14px; }
+  .towns { display: flex; flex-wrap: wrap; gap: 8px; }
+  .towns a { display: inline-block; padding: 7px 13px; border-radius: 6px; border: 1px solid var(--line); background: #1f2633;
+    color: var(--text); text-decoration: none; font-size: 14px; }
+  .towns a:hover, .towns a:focus-visible { border-color: var(--accent); background: #243049; }
+  .explore h2 { color: var(--accent); } .survivor h2 { color: var(--warm); }
+  .survivor .towns a:hover, .survivor .towns a:focus-visible { border-color: var(--warm); background: #3a2d1f; }
+  h3 { font-size: 16px; margin: 32px 0 8px; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  td { border-top: 1px solid var(--line); padding: 6px 8px; vertical-align: top; }
+  td:first-child { white-space: nowrap; color: var(--warm); width: 1%; padding-right: 18px; }
+  .note { color: var(--dim); font-size: 13px; }
+  a { color: #8fc0ff; }
+  kbd { font-family: Consolas, monospace; }
+</style>
+</head>
+<body>
+<main>
+  <h1>街を歩く・壊す / タウンサバイバー</h1>
+  <p class="lead">地図データから再現した実在の街を歩き回れます。物理エンジンは外部ライブラリを使わずに自作したもので、ブラウザの中でそのまま動きます。</p>
+
+  <div class="games">
+    <section class="game explore">
+      <h2>街を歩く・壊す</h2>
+      <p>歩く、車で走る、ジェット機で飛んでミサイルで建物を壊す。街を選んで始めます。</p>
+      <div class="towns" id="explore"></div>
+    </section>
+    <section class="game survivor">
+      <h2>タウンサバイバー</h2>
+      <p>押し寄せる敵の群れを切り抜けて、実家まで歩いて帰る。攻撃は自動、結晶を拾って強くなります。</p>
+      <div class="towns" id="survivor"></div>
+    </section>
+  </div>
+
+  <h3>遊ぶ前に</h3>
+  <p class="note">キーボードとマウスのあるパソコン用です (Chrome、Edge、Firefox などの新しいブラウザ)。スマートフォンでは操作できません。<br>
+  最初に街のデータ (3〜9 MB) を読み込み、街を組み立てるのに数秒かかります。画面をクリックすると操作が始まり、<kbd>Esc</kbd> でマウスが放されます。</p>
+
+  <h3>操作 (共通)</h3>
+  <table>
+    <tr><td>マウス / 矢印キー</td><td>視点</td></tr>
+    <tr><td>W A S D、Shift、Space</td><td>移動、走る、ジャンプ</td></tr>
+    <tr><td>C</td><td>車に乗る / 降りる (曲がりながら Space でドリフト、離すとターボ)</td></tr>
+    <tr><td>J</td><td>ジェット機に乗る / 降りる (A/D 旋回、W/S 機首下げ・上げ、Shift 加速、Space ミサイル)</td></tr>
+    <tr><td>M、Tab</td><td>地図、次の場所へ移動</td></tr>
+    <tr><td>左クリック、右ドラッグ、F</td><td>球を撃つ、物を掴む、押す (街を歩く・壊す)</td></tr>
+    <tr><td>← → と Enter</td><td>レベルアップ時に強化を選ぶ (タウンサバイバー)</td></tr>
+    <tr><td>F1</td><td>操作の説明を出す / 消す</td></tr>
+  </table>
+
+  <h3>地図データ</h3>
+  <p class="note">街は <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> (ODbL) の地図データと、国土地理院の基盤地図情報・標高タイルから作っています。建物の形や高さは自動で作った近似で、実際とは異なります。</p>
+</main>
+<script>
+  var towns = [
+    ['niihama', '新居浜'], ['takamatsu', '高松'], ['matsuyama', '松山'],
+    ['handai', '阪大 吹田〜箕面小野原'], ['umeda', '大阪 梅田'], ['shinjuku', '新宿']
+  ];
+  ['explore', 'survivor'].forEach(function (game) {
+    var box = document.getElementById(game);
+    towns.forEach(function (t) {
+      var a = document.createElement('a');
+      a.href = 'play.html?game=' + game + '&town=' + t[0];
+      a.textContent = t[1];
+      box.appendChild(a);
+    });
+    if (game === 'explore') {
+      var a = document.createElement('a');
+      a.href = 'play.html?game=explore&town=none';
+      a.textContent = '物理の遊び場 (街なし)';
+      box.appendChild(a);
+    }
+  });
+</script>
+</body>
+</html>
