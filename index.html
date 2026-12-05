@@ -21,6 +21,11 @@
   .towns a { display: inline-block; padding: 7px 13px; border-radius: 6px; border: 1px solid var(--line); background: #1f2633;
     color: var(--text); text-decoration: none; font-size: 14px; }
   .towns a:hover, .towns a:focus-visible { border-color: var(--accent); background: #243049; }
+  .towns a.make { border-style: dashed; color: var(--dim); }
+  .towns span.mine { display: inline-flex; }
+  .towns span.mine a { border-radius: 6px 0 0 6px; border-color: #3d5a3f; }
+  .towns span.mine button { border: 1px solid #3d5a3f; border-left: 0; border-radius: 0 6px 6px 0; background: #1f2633; color: var(--dim); cursor: pointer; padding: 0 8px; font-size: 13px; }
+  .towns span.mine button:hover { color: #ff9a8a; }
   .explore h2 { color: var(--accent); } .survivor h2 { color: var(--warm); }
   .survivor .towns a:hover, .survivor .towns a:focus-visible { border-color: var(--warm); background: #3a2d1f; }
   h3 { font-size: 16px; margin: 32px 0 8px; }
@@ -69,6 +74,7 @@
   <h3>地図データ</h3>
   <p class="note">街は <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> (ODbL) の地図データと、国土地理院の基盤地図情報・標高タイルから作っています。建物の形や高さは自動で作った近似で、実際とは異なります。</p>
 </main>
+<script src="towndb.js"></script>
 <script>
   var towns = [
     ['niihama', '新居浜'], ['takamatsu', '高松'], ['matsuyama', '松山'],
@@ -88,7 +94,33 @@
       a.textContent = '物理の遊び場 (街なし)';
       box.appendChild(a);
     }
+    var mk = document.createElement('a');
+    mk.href = 'make.html';
+    mk.className = 'make';
+    mk.textContent = '＋ 地図から街を作る';
+    box.appendChild(mk);
   });
+  // 自分で作った街 (このブラウザに保存されている物) を、「＋」のボタンの前に並べる
+  function showMine() {
+    TownDB.list().then(function (list) {
+      document.querySelectorAll('.towns span.mine').forEach(function (e) { e.remove(); });
+      ['explore', 'survivor'].forEach(function (game) {
+        var box = document.getElementById(game), mk = box.querySelector('a.make');
+        list.forEach(function (t) {
+          var s = document.createElement('span'), a = document.createElement('a'), x = document.createElement('button');
+          s.className = 'mine';
+          a.href = 'play.html?game=' + game + '&town=' + t.id;
+          a.textContent = t.name;
+          x.textContent = '×';
+          x.title = 'この街を消す';
+          x.onclick = function () { if (confirm('「' + t.name + '」を消しますか?')) TownDB.remove(t.id).then(showMine); };
+          s.appendChild(a); s.appendChild(x);
+          box.insertBefore(s, mk);
+        });
+      });
+    }).catch(function () {});
+  }
+  showMine();
 </script>
 </body>
 </html>

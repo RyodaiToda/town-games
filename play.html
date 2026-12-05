@@ -2,71 +2,262 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <title>Engine</title>
 <style>
   html, body { margin: 0; height: 100%; background: #0b0d12; color: #e8ecf2; overflow: hidden;
-    font-family: "Yu Gothic UI", "Hiragino Sans", "Noto Sans JP", Meiryo, sans-serif; }
-  #canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; outline: none; }
-  #cover { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
-    gap: 14px; background: #0b0d12; text-align: center; padding: 16px; }
+    font-family: "Yu Gothic UI", "Hiragino Sans", "Noto Sans JP", Meiryo, sans-serif;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; overscroll-behavior: none; }
+  /* 画面全体の入れ物。スマホを縦に持っているときは、これを 90 度回して横長にする (大きさと回転はスクリプトが決める) */
+  #stage { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; transform-origin: 0 0; overflow: hidden; }
+  #canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; outline: none; }
+  #cover { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 14px; background: #0b0d12; text-align: center; padding: 16px; z-index: 5; }
   #cover h1 { font-size: 22px; margin: 0; font-weight: 600; }
   #status { font-size: 14px; color: #a9b4c4; min-height: 1.4em; }
-  #bar { width: min(360px, 80vw); height: 6px; background: #222834; border-radius: 3px; overflow: hidden; }
+  #bar { width: min(360px, 80%); height: 6px; background: #222834; border-radius: 3px; overflow: hidden; }
   #fill { width: 0; height: 100%; background: #6aa8ff; transition: width .15s; }
   #cover.error #bar { display: none; }
   #cover.error #status { color: #ff9a8a; white-space: pre-wrap; }
   a { color: #8fc0ff; }
-  #back { position: fixed; right: 10px; top: 32px; font-size: 12px; opacity: .55; z-index: 2; text-decoration: none;
+  #back { position: absolute; right: 10px; top: 32px; font-size: 12px; opacity: .55; z-index: 2; text-decoration: none;
     background: rgba(0,0,0,.4); padding: 3px 8px; border-radius: 4px; }
   #back:hover { opacity: 1; }
+  /* ---- タッチ操作 (スマホ) ---- */
+  #pad { position: absolute; inset: 0; display: none; z-index: 3; }
+  .touch #back { right: auto; left: 8px; top: auto; bottom: 6px; z-index: 4; }
+  #stickBase, #stickKnob { position: absolute; border-radius: 50%; pointer-events: none; display: none; }
+  #stickBase { width: 120px; height: 120px; margin: -60px 0 0 -60px; background: rgba(255,255,255,.10); border: 2px solid rgba(255,255,255,.35); }
+  #stickKnob { width: 54px; height: 54px; margin: -27px 0 0 -27px; background: rgba(255,255,255,.45); }
+  .btn { position: absolute; display: flex; align-items: center; justify-content: center; text-align: center; box-sizing: border-box;
+    background: rgba(20,28,38,.40); border: 2px solid rgba(255,255,255,.40); color: #fff; font-weight: 600; font-size: 13px;
+    border-radius: 50%; text-shadow: 0 1px 2px #000; }
+  .btn.on { background: rgba(60,130,230,.75); }
+  .btn.small { border-radius: 10px; font-size: 12px; height: 32px; min-width: 54px; padding: 0 6px; }
+  #bMain { right: 18px; bottom: 22px; width: 82px; height: 82px; font-size: 14px; }
+  #bFire { right: 110px; bottom: 14px; width: 66px; height: 66px; }
+  #bGrab { right: 26px; bottom: 114px; width: 58px; height: 58px; }
+  #bPush { right: 96px; bottom: 90px; width: 52px; height: 52px; }
+  #row { position: absolute; right: 8px; top: 6px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: 70%; }
+  #row .btn { position: static; }
+  #row #bOk { display: none; }
+  #hint { position: absolute; left: 50%; top: 38%; transform: translate(-50%, -50%); background: rgba(8,12,18,.72); border-radius: 12px;
+    padding: 12px 18px; font-size: 14px; line-height: 1.7; text-align: center; pointer-events: none; transition: opacity .6s; white-space: nowrap; }
 </style>
 </head>
 <body>
-<canvas id="canvas" tabindex="0" oncontextmenu="return false"></canvas>
-<a id="back" href="./">← 一覧へ</a>
-<div id="cover">
-  <h1 id="title">読み込み中</h1>
-  <div id="bar"><div id="fill"></div></div>
-  <div id="status"></div>
+<div id="stage">
+  <canvas id="canvas" tabindex="0" oncontextmenu="return false"></canvas>
+  <div id="pad">
+    <div id="stickBase"></div><div id="stickKnob"></div>
+    <div class="btn" id="bMain">ジャンプ</div>
+    <div class="btn" id="bFire">撃つ</div>
+    <div class="btn" id="bGrab">掴む</div>
+    <div class="btn" id="bPush">押す</div>
+    <div id="row">
+      <div class="btn small" id="bCar">車</div>
+      <div class="btn small" id="bJet">ジェット</div>
+      <div class="btn small" id="bMap">地図</div>
+      <div class="btn small" id="bOk">決定</div>
+      <div class="btn small" id="bSpeed">速さ 1</div>
+      <div class="btn small" id="bRun">走る</div>
+      <div class="btn small" id="bHome">戻る</div>
+      <div class="btn small" id="bInfo">情報</div>
+    </div>
+    <div id="hint">画面の左側を触って動かすと 移動<br>右側をなぞると 視点</div>
+  </div>
+  <a id="back" href="./">← 一覧へ</a>
+  <div id="cover">
+    <h1 id="title">読み込み中</h1>
+    <div id="bar"><div id="fill"></div></div>
+    <div id="status"></div>
+  </div>
 </div>
+<script src="towndb.js"></script>
 <script>
 (function () {
+  var $ = function (id) { return document.getElementById(id); };
   var q = new URLSearchParams(location.search);
   var game = q.get('game') === 'survivor' ? 'survivor' : 'explore';
-  var town = (q.get('town') || 'niihama').replace(/[^a-z0-9_]/gi, '');
+  var town = (q.get('town') || 'niihama').replace(/[^a-z0-9_-]/gi, '');
   var sandbox = game === 'explore' && q.get('town') === 'none';   // 街なし: 物理の遊び場
-  var cover = document.getElementById('cover'), statusEl = document.getElementById('status'), fill = document.getElementById('fill');
-  document.getElementById('title').textContent = (game === 'survivor' ? 'タウンサバイバー' : '街を歩く・壊す') + ' を読み込み中';
+  // タッチ操作の端末か (?touch=1 / 0 で指定もできる)。軽い描画にするか (?q=low / high)
+  var isTouch = q.get('touch') ? q.get('touch') === '1' : (('ontouchstart' in window) || navigator.maxTouchPoints > 0);
+  var lowq = q.get('q') ? q.get('q') === 'low' : isTouch;
+  var cover = $('cover'), statusEl = $('status'), fill = $('fill'), stage = $('stage');
+  $('title').textContent = (game === 'survivor' ? 'タウンサバイバー' : '街を歩く・壊す') + ' を読み込み中';
   document.title = game === 'survivor' ? 'タウンサバイバー' : '街を歩く・壊す';
+  if (isTouch) document.body.classList.add('touch');
   function status(s, frac) { statusEl.textContent = s; if (frac != null) fill.style.width = Math.round(frac * 100) + '%'; }
-  function fatal(s) { cover.style.display = 'flex'; cover.classList.add('error'); document.getElementById('title').textContent = '起動できませんでした'; statusEl.textContent = s; }
+  function fatal(s) { cover.style.display = 'flex'; cover.classList.add('error'); $('title').textContent = '起動できませんでした'; statusEl.textContent = s; }
 
   // 街のデータ (テキスト) を取ってきて、プログラムから見えるファイル /town.town に置く
   function loadTown(M) {
     M.addRunDependency('town');
     status('街のデータを取得中…', 0.3);
-    fetch('towns/' + town + '.txt').then(function (r) {
-      if (!r.ok) throw new Error('街のデータ ' + town + ' が見つかりません (' + r.status + ')');
-      return r.arrayBuffer();
-    }).then(function (buf) {
-      M.FS.writeFile('/town.town', new Uint8Array(buf));
+    var get = town.indexOf('my-') === 0
+      ? TownDB.text(town).then(function (t) {   // 自分で作った街: このブラウザの保存領域から
+          if (!t) throw new Error('この街はこのブラウザに保存されていません (作ったブラウザで開いてください)');
+          return new TextEncoder().encode(t);
+        })
+      : fetch('towns/' + town + '.txt').then(function (r) {
+          if (!r.ok) throw new Error('街のデータ ' + town + ' が見つかりません (' + r.status + ')');
+          return r.arrayBuffer();
+        }).then(function (buf) { return new Uint8Array(buf); });
+    get.then(function (bytes) {
+      M.FS.writeFile('/town.town', bytes);
       status('街を組み立て中… (数秒かかります)', 0.8);
       setTimeout(function () { M.removeRunDependency('town'); }, 30);   // 上の表示を画面に出してから重い処理に入る
     }).catch(function (e) { fatal(String(e.message || e)); });
   }
 
+  var started = false;
   var Module = window.Module = {
-    canvas: document.getElementById('canvas'),
-    arguments: sandbox ? [] : ['--town', '/town.town'],
+    canvas: $('canvas'),
+    arguments: (sandbox ? [] : ['--town', '/town.town']).concat(lowq ? ['--lowq'] : []).concat(isTouch ? ['--touch'] : []),
     preRun: sandbox ? [] : [loadTown],
     print: function (s) { console.log(s); if (Module.testLog) Module.testLog.push(String(s)); },
     printErr: function (s) { console.warn(s); if (Module.testLog) Module.testLog.push('ERR ' + s); },
     onFatal: fatal,
     onAbort: function (what) { fatal('プログラムが止まりました: ' + what); },
-    onReady: function () { cover.style.display = 'none'; Module.canvas.focus(); },
+    onReady: function () {
+      cover.style.display = 'none'; started = true; Module.canvas.focus();
+      if (isTouch) { $('pad').style.display = 'block'; setTimeout(function () { $('hint').style.opacity = 0; }, 5000); }
+    },
     setStatus: function () {},
+    viewW: 0, viewH: 0, hudScale: 1, renderScale: parseFloat(q.get('scale')) || 1,
   };
+
+  // ---------------------------------------------------------------- 画面の向き
+  //   スマホを縦に持っていても横長の画面にする: 入れ物 (#stage) を 90 度回し、指の座標も同じだけ回して読む。
+  //   横に持てば (または下の全画面 + 向きの固定が効けば) 回さずにそのまま。
+  var rotated = false;
+  function layout() {
+    var W = window.innerWidth, H = window.innerHeight;
+    rotated = isTouch && H > W;
+    var vw = rotated ? H : W, vh = rotated ? W : H;
+    stage.style.width = vw + 'px'; stage.style.height = vh + 'px';
+    stage.style.transform = rotated ? 'translate(' + W + 'px, 0) rotate(90deg)' : 'none';
+    Module.viewW = vw; Module.viewH = vh;
+    // サバイバーの画面 (強化を選ぶカードなど) は高さ 600 画素を前提に並べてあるので、低い画面ではその分だけ広く取る
+    Module.hudScale = (isTouch && game === 'survivor') ? Math.max(1, 600 / vh) : 1;
+    if (started) Module._webResized();
+  }
+  window.addEventListener('resize', layout);
+  window.addEventListener('orientationchange', function () { setTimeout(layout, 300); });
+  layout();
+  function pos(t) { return rotated ? {x: t.clientY, y: window.innerWidth - t.clientX} : {x: t.clientX, y: t.clientY}; }
+  // 最初に触ったときに、全画面にして横向きに固定してみる (できない端末では何も起きず、上の回転が働く)
+  var triedFs = false;
+  function tryFullscreen() {
+    if (triedFs) return;
+    triedFs = true;
+    var el = document.documentElement, req = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (!req) return;
+    try {
+      var p = req.call(el);
+      if (p && p.then) p.then(function () { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(function () {}); }).catch(function () {});
+    } catch (e) {}
+  }
+
+  // ---------------------------------------------------------------- タッチ操作
+  //   左側 = 移動のスティック (触った所が中心)、右側 = なぞって視点。軽く叩くと「選ぶ」(サバイバーのカード・地図)。
+  var VK = {ENTER: 13, SHIFT: 16, SPACE: 32, C: 67, F: 70, J: 74, M: 77, R: 82, W: 87, A: 65, S: 83, D: 68};
+  function key(vk, down) { if (started) Module._webKey(vk, down ? 1 : 0); }
+  function tap(vk) { key(vk, true); key(vk, false); }
+  var stick = {id: null, x0: 0, y0: 0}, look = {id: null, x: 0, y: 0, x0: 0, y0: 0, t0: 0}, held = {};
+  function setHeld(vk, on) { if (!!held[vk] !== on) { held[vk] = on; key(vk, on); } }
+  function stickSet(dx, dy) {
+    // 歩きは倒した量をそのまま (ゆっくり歩ける)。車とジェット機はキー (W/A/S/D) として伝える
+    var R = 55, x = Math.max(-1, Math.min(1, dx / R)), y = Math.max(-1, Math.min(1, -dy / R));
+    var walking = !started || (Module._webState() & 3) === 0;
+    if (started) Module._webAxis(walking ? x : 0, walking ? y : 0);
+    setHeld(VK.W, !walking && y > 0.35); setHeld(VK.S, !walking && y < -0.35);
+    setHeld(VK.D, !walking && x > 0.35); setHeld(VK.A, !walking && x < -0.35);
+    var l = Math.hypot(dx, dy), k = l > R ? R / l : 1;
+    $('stickKnob').style.left = (stick.x0 + dx * k) + 'px'; $('stickKnob').style.top = (stick.y0 + dy * k) + 'px';
+  }
+  var pad = $('pad');
+  pad.addEventListener('touchstart', function (e) {
+    e.preventDefault();
+    tryFullscreen();
+    $('hint').style.opacity = 0;
+    for (var i = 0; i < e.changedTouches.length; i++) {
+      var t = e.changedTouches[i], p = pos(t);
+      if (t.target !== pad) continue;   // ボタンは下で別に受ける
+      var choosing = started && (Module._webState() & (8 | 16 | 32));   // 選ぶ画面では、どこを触っても「選ぶ」
+      if (!choosing && p.x < Module.viewW * 0.45 && stick.id === null) {
+        stick.id = t.identifier; stick.x0 = p.x; stick.y0 = p.y;
+        $('stickBase').style.left = p.x + 'px'; $('stickBase').style.top = p.y + 'px';
+        $('stickBase').style.display = $('stickKnob').style.display = 'block';
+        stickSet(0, 0);
+      } else if (look.id === null) { look.id = t.identifier; look.x = look.x0 = p.x; look.y = look.y0 = p.y; look.t0 = performance.now(); }
+    }
+  }, {passive: false});
+  pad.addEventListener('touchmove', function (e) {
+    e.preventDefault();
+    for (var i = 0; i < e.changedTouches.length; i++) {
+      var t = e.changedTouches[i], p = pos(t);
+      if (t.identifier === stick.id) stickSet(p.x - stick.x0, p.y - stick.y0);
+      else if (t.identifier === look.id) {
+        if (started) Module._webLook((p.x - look.x) * 0.0055, (p.y - look.y) * 0.0055);
+        look.x = p.x; look.y = p.y;
+      }
+    }
+  }, {passive: false});
+  function touchEnd(e) {
+    for (var i = 0; i < e.changedTouches.length; i++) {
+      var t = e.changedTouches[i], p = pos(t);
+      if (t.identifier === stick.id) { stick.id = null; stickSet(0, 0); $('stickBase').style.display = $('stickKnob').style.display = 'none'; }
+      else if (t.identifier === look.id) {
+        look.id = null;
+        if (started && performance.now() - look.t0 < 350 && Math.hypot(p.x - look.x0, p.y - look.y0) < 12) Module._webTap(p.x, p.y);
+      }
+    }
+  }
+  pad.addEventListener('touchend', touchEnd);
+  pad.addEventListener('touchcancel', touchEnd);
+  function button(id, down, up) {
+    var el = $(id);
+    el.addEventListener('touchstart', function (e) { e.preventDefault(); e.stopPropagation(); tryFullscreen(); if (started) down(el); }, {passive: false});
+    var end = function (e) { e.preventDefault(); e.stopPropagation(); if (started && up) up(el); };
+    el.addEventListener('touchend', end, {passive: false});
+    el.addEventListener('touchcancel', end, {passive: false});
+  }
+  var running = false, info = false;
+  button('bMain', function () { key(VK.SPACE, true); }, function () { key(VK.SPACE, false); });   // 歩き: ジャンプ / 車: ドリフト / ジェット機: ミサイル
+  button('bFire', function () { Module._webPrimary(); });
+  button('bGrab', function () { Module._webGrab((Module._webState() & 64) ? 0 : 1); });
+  button('bPush', function () { tap(VK.F); });
+  button('bCar', function () { tap(VK.C); });
+  button('bJet', function () { tap(VK.J); });
+  button('bMap', function () { tap(VK.M); });
+  button('bOk', function () { tap(VK.ENTER); });
+  button('bSpeed', function () { tap(49 + (Module._webSpeedLevel() + 1) % 5); });
+  button('bRun', function (el) { running = !running; key(VK.SHIFT, running); el.classList.toggle('on', running); });
+  button('bHome', function () { tap(VK.R); });
+  button('bInfo', function (el) { info = !info; Module._webHudMin(info ? 0 : 1); el.classList.toggle('on', info); });
+  // 状態に合わせてボタンを出し分ける
+  function show(id, on) { $(id).style.display = on ? 'flex' : 'none'; }
+  function refresh() {
+    if (!started || !isTouch) return;
+    var st = Module._webState(), m = st & 3, sv = !!(st & 4), modal = !!(st & (8 | 16)), map = !!(st & 32);
+    $('bMain').textContent = m === 2 ? 'ミサイル' : (m === 1 ? 'ドリフト' : 'ジャンプ');
+    $('bRun').textContent = m === 2 ? '加速' : '走る';
+    $('bSpeed').textContent = '速さ ' + (Module._webSpeedLevel() + 1);
+    $('bCar').classList.toggle('on', m === 1); $('bJet').classList.toggle('on', m === 2); $('bMap').classList.toggle('on', map);
+    $('bGrab').classList.toggle('on', !!(st & 64));
+    show('bMain', !modal && !map);
+    $('bMain').style.bottom = sv ? '112px' : '22px';   // サバイバーでは右下にレーダーがあるので、その上に置く
+    show('bFire', !sv && m === 0 && !map); show('bGrab', !sv && m === 0 && !map); show('bPush', !sv && m === 0 && !map);
+    show('bCar', !sv); show('bJet', !sv); show('bSpeed', !sv && m === 0); show('bHome', !sv); show('bInfo', !sv);
+    show('bRun', !modal); show('bMap', !modal);
+    show('bOk', sv && map);
+  }
+  setInterval(refresh, 250);
+
   window.addEventListener('error', function (e) { if (Module.testLog) Module.testLog.push('JSERR ' + e.message); });
   status('プログラムを取得中…', 0.1);
   function add(src, onerror) { var s = document.createElement('script'); s.src = src; s.onerror = onerror; document.body.appendChild(s); }
